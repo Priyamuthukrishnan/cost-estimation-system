@@ -13,6 +13,36 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict
 
 
+class QuotationSummaryCreate(BaseModel):
+    """Payload accepted by POST /api/rfqs/{rfq_id}/quotation.
+    Contains only user-supplied cost fields — DB-generated keys are excluded.
+    """
+
+    # Material costs
+    material_cost: float = 0.0
+    ai_suggested_cost: float = 0.0
+    transportation_cost: float = 0.0
+    consumable_cost: float = 0.0
+
+    # Purchase component costs
+    on_demand_cost: float = 0.0
+    long_term_cost: float = 0.0
+    facility_cost: float = 0.0
+
+    # Operating expenses
+    opex_cost: float = 0.0
+    compute_cost: float = 0.0
+    labour_cost: float = 0.0
+    process_cost: float = 0.0
+
+    # Grand total
+    total_cost: float = 0.0
+
+    currency: str = "INR"
+    version: str = "1.0"
+    notes: Optional[str] = None
+
+
 class QuotationSummaryResponse(BaseModel):
     """Full cost breakdown for a completed RFQ."""
 

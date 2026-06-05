@@ -184,17 +184,35 @@ def upload_bom_cad(
 
             description = str(row.get("description") or row.get("sku_name") or sku_code).strip()
             quantity = float(row.get("quantity") or 1.0)
+            # Use price extracted from document if available (e.g. PDF price column)
+            extracted_price = row.get("unit_price")
+            if extracted_price is not None:
+                try:
+                    extracted_price = float(extracted_price)
+                except (TypeError, ValueError):
+                    extracted_price = None
             unit_price = None
             price_source = "BOM_UPLOAD"
             price_status = "PRICE_MISSING"
+            suggested: dict = {}          # always defined; populated only when Gemini is called
+            gemini_called = False
 
+            sku_master_id = None
             sku_master = db.query(SKUMaster).filter(SKUMaster.sku_code == sku_code).first()
-            if sku_master and sku_master.standard_price is not None:
-                unit_price = sku_master.standard_price
-                price_source = "DB"
+            if sku_master:
+                sku_master_id = sku_master.id
+                if sku_master.standard_price is not None:
+                    unit_price = sku_master.standard_price
+                    price_source = "DB"
+                    price_status = "CONFIRMED"
+            elif extracted_price is not None:
+                # Price already in the BOM document – use it directly
+                unit_price = extracted_price
+                price_source = "BOM_DOC"
                 price_status = "CONFIRMED"
             else:
                 suggested = gemini_service.suggest_price(sku_code, row.get("sku_name"), description)
+                gemini_called = True
                 if suggested.get("suggested_price") is not None:
                     unit_price = suggested["suggested_price"]
                     price_source = "GEMINI_AI"
@@ -206,20 +224,23 @@ def upload_bom_cad(
 
             item = BOMItem(
                 rfq_id=rfq.id,
+                sku_master_id=sku_master_id,
                 sku_code=sku_code,
                 description=description,
                 quantity=quantity,
                 unit_price=unit_price,
                 total_price=total_price,
                 extraction_source=ExtractionSource.OCR,
-                ai_confidence=suggested.get("confidence_score") if unit_price is not None else None,
+                ai_confidence=suggested.get("confidence_score") if gemini_called else None,
                 is_accepted=True,
             )
             db.add(item)
             db.flush()
             bom_items.append(item)
 
-            if unit_price is None and suggested.get("suggested_price") is not None:
+            # Store AI suggestion when Gemini provided a price estimate (regardless of
+            # whether it was accepted as unit_price), so the user can review it.
+            if gemini_called and suggested.get("suggested_price") is not None:
                 suggestion = AISuggestion(
                     rfq_id=rfq.id,
                     bom_item_id=item.id,
@@ -227,12 +248,13 @@ def upload_bom_cad(
                     suggested_description=description,
                     suggested_quantity=quantity,
                     suggested_unit_price=suggested["suggested_price"],
-                    confidence_score=suggested["confidence_score"] or 0.0,
-                    reasoning=suggested["reason"],
+                    confidence_score=suggested.get("confidence_score") or 0.0,
+                    reasoning=suggested.get("reason"),
                     status=SuggestionStatus.PENDING,
                 )
                 db.add(suggestion)
                 ai_suggestions.append(suggestion)
+
 
         # Persist CAD rows
         cad_items: list[CADItem] = []

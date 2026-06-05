@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 import { ArrowLeft, Check, Download } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { formatCurrency } from "../utils/formatters";
 // API services — replace initialExtractedItems import and all hardcoded cost values
 import { fetchBOMItems, fetchQuotation } from "../services/rfqService";
 
 export default function CompletedDetails() {
   const navigate = useNavigate();
+  const { rfqId } = useParams();
 
   // ── API State ──────────────────────────────────────────────────────────────
   // Previously: extractedItems came from initialExtractedItems (mockData.js).
@@ -74,11 +75,10 @@ export default function CompletedDetails() {
   }, []);
 
   useEffect(() => {
-    // TODO: pass actual rfqId from route params once RFQ routing is fully wired.
-    // For now we pass undefined — both loaders handle this gracefully with empty state.
-    loadBOMItems(undefined);
-    loadQuotation(undefined);
-  }, [loadBOMItems, loadQuotation]);
+    // rfqId comes from route param /rfq/:rfqId/completed
+    loadBOMItems(rfqId);
+    loadQuotation(rfqId);
+  }, [loadBOMItems, loadQuotation, rfqId]);
 
   // ── Helper: safe cost value ────────────────────────────────────────────────
   // Returns the DB value if quotation exists, otherwise 0.

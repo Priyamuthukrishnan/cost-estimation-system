@@ -77,12 +77,12 @@ export default function Dashboard({ onUploadContinue }) {
     return { total, pending, completed, totalValue };
   }, [rfqs]);
 
-  const handleReviewClick = () => {
-    navigate("/extraction");
+  const handleReviewClick = (rfq) => {
+    navigate(`/rfq/${rfq.id}/extraction`);
   };
 
-  const handleViewClick = () => {
-    navigate("/completed");
+  const handleViewClick = (rfq) => {
+    navigate(`/rfq/${rfq.id}/completed`);
   };
 
   return (
@@ -275,14 +275,14 @@ export default function Dashboard({ onUploadContinue }) {
                       <td className="px-6 py-4 text-center">
                         {displayStatus === "Pending" ? (
                           <button
-                            onClick={handleReviewClick}
+                            onClick={() => handleReviewClick(rfq)}
                             className="px-5 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-sm"
                           >
                             Review
                           </button>
                         ) : (
                           <button
-                            onClick={handleViewClick}
+                            onClick={() => handleViewClick(rfq)}
                             className="px-5 py-2 text-sm font-medium rounded-lg bg-white text-gray-600 hover:bg-gray-50 border border-gray-300 transition-colors"
                           >
                             View
@@ -357,7 +357,11 @@ export default function Dashboard({ onUploadContinue }) {
               if (files.cadFile) formData.append("cad_file", files.cadFile);
               const response = await uploadBOMCAD(formData);
               onUploadContinue(files, response);
-              navigate("/extraction");
+              const rfqId = response?.rfq?.id;
+              if (!rfqId) {
+                throw new Error("Upload succeeded but RFQ ID was not returned.");
+              }
+              navigate(`/rfq/${rfqId}/extraction`);
             } catch (err) {
               setUploadError(err.message || "Upload failed.");
               setShowUploadModal(true);

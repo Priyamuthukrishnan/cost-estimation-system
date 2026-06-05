@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { ArrowLeft, Sparkles, Plus, Minus, Trash2, Truck, Package, Pencil, ArrowRight, Eye, Download } from "lucide-react";
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 // emptyTransport and emptyConsumable are pure factory functions with no mock data — safe to keep using
 import { emptyTransport, emptyConsumable } from "../data/mockData";
 import { formatCurrency } from "../utils/formatters";
@@ -9,7 +9,7 @@ import TransportModal from "../components/TransportModal";
 import ConsumableModal from "../components/ConsumableModal";
 import DocumentsModal from "../components/DocumentsModal";
 // API service — replaces initialExtractedItems from mockData.js
-import { fetchBOMItems, fetchAISuggestions } from "../services/rfqService";
+import { fetchBOMItems, fetchAISuggestions, saveQuotation } from "../services/rfqService";
 
 // ── Hardcoded cost defaults (used when no QuotationSummary exists in DB yet) ──
 // These values match the previous mock defaults. Once quotation data is
@@ -26,7 +26,9 @@ const DEFAULT_COSTS = {
 
 export default function Extraction() {
   const navigate = useNavigate();
-  const { bomFile, cadFile, rfqId } = useOutletContext();
+  const params = useParams();
+  const { bomFile, cadFile, rfqId: contextRfqId } = useOutletContext();
+  const activeRfqId = params.rfqId ?? contextRfqId;
 
   // ── API State ──────────────────────────────────────────────────────────────
   // Previously: extractedItems was seeded from initialExtractedItems (mockData.js).
@@ -41,6 +43,8 @@ export default function Extraction() {
 
   const [showAISuggestionsModal, setShowAISuggestionsModal] = useState(false);
   const [showDocumentsModal, setShowDocumentsModal] = useState(false);
+  const [proceeding, setProceeding] = useState(false);
+  const [proceedError, setProceedError] = useState(null);
   const [transportModal, setTransportModal] = useState({
     open: false, itemId: null, form: emptyTransport(),
   });
@@ -113,10 +117,10 @@ export default function Extraction() {
   }, []);
 
   useEffect(() => {
-    // rfqId is stored in the top-level router context after upload.
-    loadBOMItems(rfqId);
-    loadAISuggestions(rfqId);
-  }, [loadBOMItems, loadAISuggestions, rfqId]);
+    // Prefer route param RFQ ID to support direct linking / refresh.
+    loadBOMItems(activeRfqId);
+    loadAISuggestions(activeRfqId);
+  }, [loadBOMItems, loadAISuggestions, activeRfqId]);
 
   // ── Item mutation handlers (same logic as before) ─────────────────────────
 
@@ -199,6 +203,40 @@ export default function Extraction() {
 
   const totals = calculateTotals();
 
+  // ── Proceed: save quotation to DB then navigate ────────────────────────────
+  const handleProceed = async () => {
+    if (!activeRfqId) {
+      setProceedError("No active RFQ to save quotation for.");
+      return;
+    }
+    setProceeding(true);
+    setProceedError(null);
+    try {
+      await saveQuotation(activeRfqId, {
+        material_cost:      totals.materialCost,
+        ai_suggested_cost:  totals.aiSuggestedCost,
+        transportation_cost: totals.transportationCost,
+        consumable_cost:    totals.consumableCost,
+        on_demand_cost:     totals.onDemandCost,
+        long_term_cost:     totals.longTermCost,
+        facility_cost:      totals.facilityCost,
+        opex_cost:          totals.opex,
+        compute_cost:       totals.compute,
+        labour_cost:        totals.labourCost,
+        process_cost:       totals.processCost,
+        total_cost:         totals.totalCost,
+        currency: "INR",
+        version: "1.0",
+      });
+      navigate(`/rfq/${activeRfqId}/completed`);
+    } catch (err) {
+      console.error("[Extraction] Failed to save quotation:", err.message);
+      setProceedError(err.message || "Failed to save quotation. Please try again.");
+    } finally {
+      setProceeding(false);
+    }
+  };
+
   return (
     <div className="p-8">
       <div className="max-w-[1800px] mx-auto">
@@ -262,7 +300,9 @@ export default function Extraction() {
                 <div className="mb-4">
                   {extractedItems.length === 0 && !itemsError && (
                     <div className="py-8 text-center text-sm text-muted-foreground">
-                      No items yet. Add a SKU manually or upload a BOM document.
+                      {activeRfqId
+                        ? "No extracted BOM items found. Please check OCR upload result."
+                        : "No items yet. Add a SKU manually or upload a BOM document."}
                     </div>
                   )}
                   {extractedItems.map((item) => (
@@ -390,11 +430,16 @@ export default function Extraction() {
                 <ArrowRight className="w-4 h-4" />
               </button>
 
+              {proceedError && (
+                <div className="mt-1 text-xs text-destructive text-right">{proceedError}</div>
+              )}
+
               <button
-                onClick={() => navigate("/")}
-                className="px-6 py-3 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-medium shadow-sm"
+                onClick={handleProceed}
+                disabled={proceeding}
+                className="px-6 py-3 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-medium shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Proceed
+                {proceeding ? "Saving…" : "Proceed"}
               </button>
             </div>
           </div>

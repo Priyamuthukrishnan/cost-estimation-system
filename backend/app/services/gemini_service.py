@@ -9,6 +9,7 @@ class GeminiUnavailable(Exception):
 
 
 def _get_client() -> Any:
+    """Returns a configured GenerativeModel instance ready for generate_content() calls."""
     if not settings.GEMINI_API_KEY:
         raise GeminiUnavailable("GEMINI_API_KEY is not configured.")
 
@@ -18,20 +19,22 @@ def _get_client() -> Any:
         raise GeminiUnavailable("google-generativeai package is not installed.") from exc
 
     genai.configure(api_key=settings.GEMINI_API_KEY)
-    return genai
+    return genai.GenerativeModel(settings.GEMINI_MODEL)
 
 
 def _extract_response_text(response: Any) -> str:
+    """Extract plain text from a GenerativeModel.generate_content() response."""
     if response is None:
         return ""
-    if hasattr(response, "output_text"):
-        return response.output_text or ""
-    if isinstance(response, dict):
-        if response.get("output_text"):
-            return response["output_text"]
-        candidates = response.get("candidates")
-        if isinstance(candidates, list) and candidates:
-            return candidates[0].get("content", "") or ""
+    # Standard SDK: response.text is the simplest accessor
+    if hasattr(response, "text"):
+        return response.text or ""
+    # Fallback: traverse candidates -> content -> parts
+    if hasattr(response, "candidates"):
+        try:
+            return response.candidates[0].content.parts[0].text or ""
+        except (IndexError, AttributeError):
+            pass
     return str(response)
 
 
@@ -82,7 +85,11 @@ def structure_bom_text(raw_text: str) -> dict[str, Any]:
         f"Text:\n{clean_text(raw_text)}\n"
     )
 
-    response = genai.responses.create(model=settings.GEMINI_MODEL, input=prompt)
+    try:
+        response = genai.generate_content(prompt)
+    except Exception as exc:
+        print(f"[Gemini Error] structure_bom_text failed: {exc}")
+        return {"items": []}
     raw = _extract_response_text(response)
     payload = _parse_json_response(raw)
     items = payload.get("items")
@@ -104,7 +111,11 @@ def structure_cad_text(raw_text: str) -> dict[str, Any]:
         f"Text:\n{clean_text(raw_text)}\n"
     )
 
-    response = genai.responses.create(model=settings.GEMINI_MODEL, input=prompt)
+    try:
+        response = genai.generate_content(prompt)
+    except Exception as exc:
+        print(f"[Gemini Error] structure_cad_text failed: {exc}")
+        return {"items": []}
     raw = _extract_response_text(response)
     payload = _parse_json_response(raw)
     items = payload.get("items")
@@ -143,7 +154,16 @@ def suggest_price(sku_code: str | None, sku_name: str | None, description: str |
         f"description: {description or 'N/A'}\n"
     )
 
-    response = genai.responses.create(model=settings.GEMINI_MODEL, input=prompt)
+    try:
+        response = genai.generate_content(prompt)
+    except Exception as exc:
+        print(f"[Gemini Error] suggest_price failed: {exc}")
+        return {
+            "suggested_price": None,
+            "currency": "INR",
+            "confidence_score": 0.0,
+            "reason": f"AI price suggestion failed due to Gemini error: {exc}",
+        }
     raw = _extract_response_text(response)
     payload = _parse_json_response(raw)
     suggested_price = payload.get("suggested_price")

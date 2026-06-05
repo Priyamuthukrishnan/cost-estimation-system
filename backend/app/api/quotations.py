@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.models.rfq import RFQ
 from app.models.quotation_summary import QuotationSummary
-from app.schemas.quotation import QuotationSummaryResponse
+from app.schemas.quotation import QuotationSummaryCreate, QuotationSummaryResponse
 
 router = APIRouter(tags=["Quotations"])
 
@@ -76,7 +76,7 @@ def get_quotation(
 )
 def upsert_quotation(
     rfq_id: uuid.UUID,
-    payload: QuotationSummaryResponse,
+    payload: QuotationSummaryCreate,
     db: Session = Depends(get_db),
 ):
     """
@@ -100,7 +100,7 @@ def upsert_quotation(
 
     if existing:
         # Update all fields from payload
-        for field, value in payload.model_dump(exclude={"id", "rfq_id", "generated_at"}).items():
+        for field, value in payload.model_dump().items():
             setattr(existing, field, value)
         db.commit()
         db.refresh(existing)

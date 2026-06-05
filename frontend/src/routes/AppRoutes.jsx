@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BrowserRouter as Router, Routes, Route, Outlet, useOutletContext } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Outlet, useOutletContext, Navigate } from "react-router-dom";
 import Dashboard from "../pages/Dashboard";
 import Extraction from "../pages/Extraction";
 import CompletedDetails from "../pages/CompletedDetails";
@@ -35,9 +35,11 @@ export default function AppRoutes() {
     <Router>
       <Routes>
         <Route element={<Layout />}>
-          <Route path="/" element={<DashboardWithContext />} />
-          <Route path="/extraction" element={<Extraction />} />
-          <Route path="/completed" element={<CompletedDetails />} />
+          <Route index element={<Navigate replace to="/dashboard" />} />
+          <Route path="dashboard" element={<DashboardWithContext />} />
+          <Route path="rfq/:rfqId/extraction" element={<Extraction />} />
+          <Route path="rfq/:rfqId/completed" element={<CompletedDetails />} />
+          <Route path="*" element={<Navigate replace to="/dashboard" />} />
         </Route>
       </Routes>
     </Router>

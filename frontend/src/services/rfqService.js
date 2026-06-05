@@ -115,6 +115,19 @@ export async function fetchQuotation(rfqId) {
   }
 }
 
+/**
+ * Save (create or update) the quotation summary for a given RFQ.
+ * Calls POST /api/rfqs/{rfqId}/quotation with cost breakdown.
+ *
+ * @param {string} rfqId    - UUID of the parent RFQ
+ * @param {Object} payload  - Cost breakdown matching QuotationSummaryCreate schema
+ * @returns {Promise<Object>} Saved QuotationSummary record
+ */
+export async function saveQuotation(rfqId, payload) {
+  return apiClient.post(`/api/rfqs/${rfqId}/quotation`, payload);
+}
+
+
 // ── Upload BOM / CAD ──────────────────────────────────────────────────────────
 
 /**
@@ -124,10 +137,9 @@ export async function fetchQuotation(rfqId) {
  * @param {FormData} formData - multipart/form-data payload
  * @returns {Promise<Object>} Upload result payload
  */
-export async function uploadBOMCAD(formData) {
-  return apiClient.post("/api/upload/bom-cad", formData, {
-    headers: {
-      "Content-Type": "multipart/form-data",
-    },
-  });
+export async function uploadBOMCAD(formData, rfqId = null) {
+  if (rfqId) {
+    formData.append("rfq_id", rfqId);
+  }
+  return apiClient.post("/api/upload/bom-cad", formData);
 }
