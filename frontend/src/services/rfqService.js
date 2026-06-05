@@ -1,0 +1,133 @@
+/**
+ * frontend/src/services/rfqService.js
+ * ------------------------------------
+ * Service functions for all RFQ-related API calls.
+ *
+ * Replaces direct usage of mockRFQs and initialExtractedItems from
+ * frontend/src/data/mockData.js.
+ *
+ * All functions return Promises that resolve to the response data.
+ */
+
+import apiClient from "./api";
+
+// ── RFQ List ──────────────────────────────────────────────────────────────────
+
+/**
+ * Fetch all RFQs from the backend.
+ * Previously: mockRFQs array from mockData.js
+ * Now: GET /api/rfqs → Neon PostgreSQL rfqs table
+ *
+ * @param {Object} params - Optional query parameters
+ * @param {string} [params.status] - Filter by status (pending|completed|reviewing)
+ * @param {number} [params.skip]   - Offset for pagination
+ * @param {number} [params.limit]  - Page size (default 100)
+ * @returns {Promise<{total: number, items: Array}>}
+ */
+export async function fetchRFQs(params = {}) {
+  return apiClient.get("/api/rfqs", { params });
+}
+
+// ── Single RFQ ────────────────────────────────────────────────────────────────
+
+/**
+ * Fetch a single RFQ by its UUID.
+ * Previously: find in mockRFQs
+ * Now: GET /api/rfqs/{id} → Neon PostgreSQL rfqs table
+ *
+ * @param {string} rfqId - UUID of the RFQ
+ * @returns {Promise<Object>} RFQ record
+ */
+export async function fetchRFQById(rfqId) {
+  return apiClient.get(`/api/rfqs/${rfqId}`);
+}
+
+// ── Create RFQ ────────────────────────────────────────────────────────────────
+
+/**
+ * Create a new RFQ record in the database.
+ * Now: POST /api/rfqs → persists to Neon PostgreSQL
+ *
+ * @param {Object} rfqData - { rfq_number, customer, status, total_value }
+ * @returns {Promise<Object>} Newly created RFQ record
+ */
+export async function createRFQ(rfqData) {
+  return apiClient.post("/api/rfqs", rfqData);
+}
+
+// ── BOM Items for an RFQ ──────────────────────────────────────────────────────
+
+/**
+ * Fetch all BOM items for a given RFQ.
+ * Previously: initialExtractedItems from mockData.js
+ * Now: GET /api/rfqs/{id}/bom-items → Neon PostgreSQL bom_items table
+ *
+ * @param {string} rfqId - UUID of the parent RFQ
+ * @returns {Promise<Array>} List of BOM item records
+ */
+export async function fetchBOMItems(rfqId) {
+  return apiClient.get(`/api/rfqs/${rfqId}/bom-items`);
+}
+
+/**
+ * Fetch AI suggestions for a given RFQ.
+ * Now: GET /api/rfqs/{id}/ai-suggestions
+ */
+export async function fetchAISuggestions(rfqId) {
+  return apiClient.get(`/api/rfqs/${rfqId}/ai-suggestions`);
+}
+
+// ── Create BOM Item ───────────────────────────────────────────────────────────
+
+/**
+ * Persist a single BOM item to the database.
+ * Previously BOM items only existed in React local state.
+ * Now: POST /api/bom-items → persists to Neon PostgreSQL
+ *
+ * @param {Object} itemData - BOM item payload
+ * @returns {Promise<Object>} Created BOM item record
+ */
+export async function createBOMItem(itemData) {
+  return apiClient.post("/api/bom-items", itemData);
+}
+
+// ── Quotation Summary ─────────────────────────────────────────────────────────
+
+/**
+ * Fetch the quotation summary for a given RFQ.
+ * Previously: hardcoded cost values in Extraction.jsx / CompletedDetails.jsx
+ * Now: GET /api/rfqs/{id}/quotation → Neon PostgreSQL quotation_summaries table
+ *
+ * Returns null if no quotation exists yet (404 is swallowed).
+ *
+ * @param {string} rfqId - UUID of the parent RFQ
+ * @returns {Promise<Object|null>} QuotationSummary or null
+ */
+export async function fetchQuotation(rfqId) {
+  try {
+    return await apiClient.get(`/api/rfqs/${rfqId}/quotation`);
+  } catch (err) {
+    // Treat 404 as "not yet generated" — caller renders empty state
+    if (err.message?.includes("not found") || err.message?.includes("404")) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+// ── Upload BOM / CAD ──────────────────────────────────────────────────────────
+
+/**
+ * Upload BOM and CAD files for extraction and AI-assisted matching.
+ * Accepts FormData containing bom_file, cad_file, and optional rfq_id.
+ *
+ * @param {FormData} formData - multipart/form-data payload
+ * @returns {Promise<Object>} Upload result payload
+ */
+export async function uploadBOMCAD(formData) {
+  return apiClient.post("/api/upload/bom-cad", formData, {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
+  });
+}
