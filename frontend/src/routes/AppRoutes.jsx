@@ -26,8 +26,8 @@ function Layout() {
 }
 
 function DashboardWithContext() {
-  const { handleUploadContinue } = useOutletContext();
-  return <Dashboard onUploadContinue={handleUploadContinue} />;
+  const { handleUploadContinue, rfqId } = useOutletContext();
+  return <Dashboard onUploadContinue={handleUploadContinue} currentRfqId={rfqId} />;//
 }
 
 export default function AppRoutes() {

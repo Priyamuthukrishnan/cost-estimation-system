@@ -21,6 +21,7 @@ class RFQStatus(str, enum.Enum):
     REVIEWING = "reviewing"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
+    APPROVED  = "approved"
 
 
 class RFQ(Base):

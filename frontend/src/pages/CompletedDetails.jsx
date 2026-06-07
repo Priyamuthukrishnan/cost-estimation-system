@@ -3,7 +3,7 @@ import { ArrowLeft, Check, Download } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { formatCurrency } from "../utils/formatters";
 // API services — replace initialExtractedItems import and all hardcoded cost values
-import { fetchBOMItems, fetchQuotation } from "../services/rfqService";
+import { fetchBOMItems, fetchQuotation, fetchRFQById, downloadQuotation } from "../services/rfqService";
 
 export default function CompletedDetails() {
   const navigate = useNavigate();
@@ -21,6 +21,26 @@ export default function CompletedDetails() {
   const [quotation, setQuotation] = useState(null);
   const [loadingQuotation, setLoadingQuotation] = useState(false);
   const [quotationError, setQuotationError] = useState(null);
+
+  const [rfq, setRfq] = useState(null);
+  const [loadingRFQ, setLoadingRFQ] = useState(false);
+
+  // ── Load RFQ details ────────────────────────────────────────────────────────
+  const loadRFQ = useCallback(async (rfqId) => {
+    if (!rfqId) {
+      setRfq(null);
+      return;
+    }
+    setLoadingRFQ(true);
+    try {
+      const data = await fetchRFQById(rfqId);
+      setRfq(data);
+    } catch (err) {
+      console.error("[CompletedDetails] Failed to load RFQ:", err.message);
+    } finally {
+      setLoadingRFQ(false);
+    }
+  }, []);
 
   // ── Load BOM items ─────────────────────────────────────────────────────────
   const loadBOMItems = useCallback(async (rfqId) => {
@@ -78,7 +98,8 @@ export default function CompletedDetails() {
     // rfqId comes from route param /rfq/:rfqId/completed
     loadBOMItems(rfqId);
     loadQuotation(rfqId);
-  }, [loadBOMItems, loadQuotation, rfqId]);
+    loadRFQ(rfqId);
+  }, [loadBOMItems, loadQuotation, loadRFQ, rfqId]);
 
   // ── Helper: safe cost value ────────────────────────────────────────────────
   // Returns the DB value if quotation exists, otherwise 0.
@@ -150,9 +171,8 @@ export default function CompletedDetails() {
                         <td className="px-4 py-4">
                           <div className="flex items-center gap-3">
                             <div
-                              className={`w-1 h-8 rounded-full ${
-                                item.type === "ocr" ? "bg-ocr-indicator" : "bg-primary"
-                              }`}
+                              className={`w-1 h-8 rounded-full ${item.type === "ocr" ? "bg-ocr-indicator" : "bg-primary"
+                                }`}
                             ></div>
                             <span className="text-sm font-mono">{item.id}</span>
                           </div>

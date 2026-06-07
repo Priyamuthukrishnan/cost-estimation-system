@@ -32,6 +32,17 @@ class RFQCreate(RFQBase):
 
 # ── Response (outbound) ───────────────────────────────────────────────────────
 
+class DocumentResponseSchema(BaseModel):
+    """Uploaded document summary nested in RFQ Response."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    document_type: str
+    original_name: str
+    stored_path: str
+    uploaded_at: datetime
+
+
 class RFQResponse(RFQBase):
     """Full RFQ row returned by the API."""
 
@@ -40,6 +51,7 @@ class RFQResponse(RFQBase):
     id: uuid.UUID
     created_at: datetime
     updated_at: datetime
+    documents: list[DocumentResponseSchema] = []
 
 
 class RFQListResponse(BaseModel):

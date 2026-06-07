@@ -3,8 +3,8 @@ from pathlib import Path
 from typing import Any
 
 CAD_FIELD_ALIASES = {
-    "part_number": ["part number", "sku", "pn", "part_no", "partno"],
-    "part_name": ["part name", "component", "item", "name", "description"],
+    "part_number": ["part number", "part_number", "sku", "pn", "part_no", "partno"],
+    "part_name": ["part name", "part_name", "component", "item", "name", "description"],
     "quantity": ["qty", "quantity", "count"],
 }
 

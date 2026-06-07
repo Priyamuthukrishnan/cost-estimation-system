@@ -21,61 +21,14 @@ export default function TransportModal({ onClose, form, setForm, onSave }) {
 
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">Transport Mode</label>
-            <select
-              value={form.mode}
-              onChange={(e) => setForm({ ...form, mode: e.target.value })}
-              className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <option value="">Select mode...</option>
-              <option>Road</option>
-              <option>Rail</option>
-              <option>Air</option>
-              <option>Sea</option>
-              <option>Courier</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">Supplier Location</label>
+            <label className="block text-sm font-medium text-foreground mb-1.5 font-semibold">Cost (₹)</label>
             <input
-              type="text"
-              placeholder="e.g. Chennai, Tamil Nadu"
-              value={form.supplierLocation}
-              onChange={(e) => setForm({ ...form, supplierLocation: e.target.value })}
-              className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1.5">Distance (KM)</label>
-              <input
-                type="text"
-                placeholder="e.g. 450"
-                value={form.distanceKm}
-                onChange={(e) => setForm({ ...form, distanceKm: e.target.value })}
-                className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1.5">Cost (₹)</label>
-              <input
-                type="number"
-                min={0}
-                placeholder="0"
-                value={form.cost || ""}
-                onChange={(e) => setForm({ ...form, cost: parseFloat(e.target.value) || 0 })}
-                className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">Remarks</label>
-            <textarea
-              rows={2}
-              placeholder="Optional notes..."
-              value={form.remarks}
-              onChange={(e) => setForm({ ...form, remarks: e.target.value })}
-              className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+              type="number"
+              min={0}
+              placeholder="Enter transportation cost"
+              value={form.cost || ""}
+              onChange={(e) => setForm({ ...form, cost: parseFloat(e.target.value) || 0 })}
+              className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring font-mono"
             />
           </div>
         </div>

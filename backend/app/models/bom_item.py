@@ -22,6 +22,23 @@ class ExtractionSource(str, enum.Enum):
     MANUAL = "manual"  # manually added by the user
 
 
+class PriceSource(str, enum.Enum):
+    """Where the final unit_price value came from."""
+    MASTER_DB       = "MASTER_DB"        # Priority 1 — found in sku_master.standard_price
+    AI_WEB_SEARCH   = "AI_WEB_SEARCH"    # Priority 2a — Serper web search + Gemini analysis
+    GEMINI_FALLBACK = "GEMINI_FALLBACK"  # Priority 2b — Gemini estimation only (no Serper key)
+    BOM_DOC         = "BOM_DOC"          # Price present in the uploaded BOM document
+    MANUAL          = "MANUAL"           # Priority 3 — user-entered override
+
+
+class PriceStatus(str, enum.Enum):
+    """Lifecycle state of the price for this item."""
+    FOUND          = "FOUND"           # Confirmed price from sku_master or BOM doc
+    AI_SUGGESTED   = "AI_SUGGESTED"    # AI proposed a price — awaiting user review
+    MANUAL_ENTERED = "MANUAL_ENTERED"  # User entered or overrode a price
+    NOT_FOUND      = "NOT_FOUND"       # No price could be determined
+
+
 class BOMItem(Base):
     """
     A single line item inside a Bill of Materials for an RFQ.
@@ -63,6 +80,34 @@ class BOMItem(Base):
     is_accepted       = Column(Boolean, nullable=False, default=True,
                                comment="False = rejected AI suggestion, excluded from totals")
 
+    # ── Price provenance (AI Price Intelligence) ──────────────────────────────
+    price_source = Column(
+        SAEnum(PriceSource),
+        nullable=True,
+        comment="Where the unit_price came from: MASTER_DB | AI_WEB_SEARCH | GEMINI_FALLBACK | BOM_DOC | MANUAL",
+    )
+    price_status = Column(
+        SAEnum(PriceStatus),
+        nullable=True,
+        default=PriceStatus.NOT_FOUND,
+        comment="Lifecycle state: FOUND | AI_SUGGESTED | MANUAL_ENTERED | NOT_FOUND",
+    )
+    source_type = Column(
+        String(50),
+        nullable=True,
+        comment="Origin / reason of this BOM item (AI_CAD_SUGGESTED, AI_ADDED, RECONCILED, MERGED)",
+    )
+    original_bom_qty = Column(
+        Float,
+        nullable=True,
+        comment="Original quantity from uploaded BOM before reconciliation",
+    )
+    original_cad_qty = Column(
+        Float,
+        nullable=True,
+        comment="Original quantity from uploaded CAD before reconciliation",
+    )
+
     # ── Timestamps ────────────────────────────────────────────────────────────
     created_at = Column(DateTime(timezone=True),
                         default=lambda: datetime.now(timezone.utc), nullable=False)
@@ -83,8 +128,20 @@ class BOMItem(Base):
                                         back_populates="bom_item",
                                         cascade="all, delete-orphan")
 
+    @property
+    def confidence_score(self) -> float | None:
+        return self.ai_confidence
+
+    @property
+    def source_url(self) -> str | None:
+        for sug in self.ai_suggestions:
+            if sug.source_url:
+                return sug.source_url
+        return None
+
     def __repr__(self) -> str:
         return (
             f"<BOMItem id={self.id} sku={self.sku_code} "
-            f"qty={self.quantity} source={self.extraction_source}>"
+            f"qty={self.quantity} source={self.extraction_source} "
+            f"price_status={self.price_status}>"
         )

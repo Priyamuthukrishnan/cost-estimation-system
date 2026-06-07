@@ -12,10 +12,14 @@ POST /api/rfqs          → create a new RFQ
 
 from __future__ import annotations
 
+import csv
+import io
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
@@ -124,3 +128,212 @@ def create_rfq(
     db.commit()
     db.refresh(rfq)
     return rfq
+
+
+# ── GET /api/rfqs/{rfq_id}/download ───────────────────────────────────────────
+
+@router.get(
+    "/{rfq_id}/download",
+    summary="Download RFQ quotation as CSV",
+    description="Downloads the approved RFQ quotation summary and items list as a CSV file.",
+)
+def download_quotation(
+    rfq_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    """
+    Generate and stream a CSV file containing the RFQ details, BOM items,
+    and quotation summary. Download is restricted to APPROVED RFQs.
+    """
+    rfq = db.query(RFQ).filter(RFQ.id == rfq_id).first()
+    if not rfq:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"RFQ with id '{rfq_id}' not found.",
+        )
+
+    # Rules: Download should work only if quotation status is APPROVED
+    if rfq.status != RFQStatus.APPROVED:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Quotation must be approved before download.",
+        )
+
+    q = rfq.quotation_summary
+
+    rfq_num = rfq.rfq_number
+    customer = rfq.customer
+    status_str = rfq.status.value.upper()
+    generated_date = q.generated_at.strftime("%Y-%m-%d %H:%M:%S") if q else datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+    # Item Section Rows
+    items = [item for item in rfq.bom_items if item.is_accepted]
+
+    # Create CSV string buffer
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    # 1. Header Section
+    writer.writerow(["RFQ Number", rfq_num])
+    writer.writerow(["Customer", customer])
+    writer.writerow(["Quotation Status", status_str])
+    writer.writerow(["Generated Date", generated_date])
+    writer.writerow([])
+
+    # 2. Item Section Columns
+    writer.writerow([
+        "SKU",
+        "Description",
+        "Quantity",
+        "Unit Price",
+        "Line Total",
+        "Price Source",
+        "Source Type",
+        "AI Indicator"
+    ])
+
+    for item in items:
+        qty = item.quantity or 0.0
+        price = item.unit_price or 0.0
+        line_total = qty * price
+        price_src = item.price_source.value if item.price_source else "NOT_FOUND"
+        source_type_val = item.source_type or "None"
+
+        # AI Indicator values: AI Suggested, AI Added, RECONCILED, MANUAL, MASTER_DB
+        if item.source_type == "RECONCILED":
+            ai_indicator = "RECONCILED"
+        elif item.source_type == "AI_ADDED":
+            ai_indicator = "AI Added"
+        elif (
+            item.source_type in {"AI_CAD_SUGGESTED", "AI_SUGGESTED"} or
+            item.price_status == "AI_SUGGESTED" or
+            (item.price_source and item.price_source.value in {"AI_WEB_SEARCH", "GEMINI_FALLBACK"})
+        ):
+            ai_indicator = "AI Suggested"
+        elif item.price_source and item.price_source.value == "MASTER_DB":
+            ai_indicator = "MASTER_DB"
+        else:
+            ai_indicator = "MANUAL"
+
+        writer.writerow([
+            item.sku_code,
+            item.description or "",
+            qty,
+            price,
+            line_total,
+            price_src,
+            source_type_val,
+            ai_indicator
+        ])
+
+    writer.writerow([])
+
+    # 3. Summary Section
+    material_cost = q.material_cost if q else 0.0
+    transportation_cost = q.transportation_cost if q else 0.0
+    consumable_cost = q.consumable_cost if q else 0.0
+    acquisition_cost = transportation_cost + consumable_cost
+
+    on_demand_cost = q.on_demand_cost if q else 0.0
+    long_term_cost = q.long_term_cost if q else 0.0
+    facility_cost = q.facility_cost if q else 0.0
+
+    opex_cost = q.opex_cost if q else 0.0
+    compute_cost = q.compute_cost if q else 0.0
+    labour_cost = q.labour_cost if q else 0.0
+    process_cost = q.process_cost if q else 0.0
+
+    bordered_cost = 0.0
+
+    grand_total = (
+        material_cost +
+        acquisition_cost +
+        on_demand_cost +
+        long_term_cost +
+        facility_cost +
+        opex_cost +
+        compute_cost +
+        bordered_cost +
+        labour_cost +
+        process_cost
+    )
+
+    writer.writerow(["Summary", "Cost (INR)"])
+    writer.writerow(["Purchase Component", material_cost])
+    writer.writerow(["Acquisition Cost", acquisition_cost])
+    writer.writerow(["On-Demand SF", on_demand_cost])
+    writer.writerow(["Long-Term SF", long_term_cost])
+    writer.writerow(["Faculty Cost", facility_cost])
+    writer.writerow(["Opex", opex_cost])
+    writer.writerow(["Compute", compute_cost])
+    writer.writerow(["Bordered Cost", bordered_cost])
+    writer.writerow(["Labour Cost", labour_cost])
+    writer.writerow(["Process Cost", process_cost])
+    writer.writerow(["Grand Total", grand_total])
+
+    output.seek(0)
+    filename = f"quotation_{rfq_num}.csv"
+    headers = {
+        "Content-Disposition": f"attachment; filename={filename}"
+    }
+
+    return StreamingResponse(
+        io.StringIO(output.getvalue()),
+        media_type="text/csv",
+        headers=headers,
+    )
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# INTEGRATION TESTING / VALIDATION PROCEDURE (Reference Comment)
+# ──────────────────────────────────────────────────────────────────────────────
+# This endpoint and the frontend flow can be verified by running the following
+# steps in a python shell or via HTTP client requests:
+#
+# 1. Start the FastAPI backend:
+#    uvicorn main:app --reload
+#
+# 2. To test the validation logic programmatically (e.g., using the FastAPI TestClient),
+#    you can execute the following Python code snippet in a python interactive terminal or scratch script:
+#
+#    ```python
+#    from fastapi.testclient import TestClient
+#    from main import app
+#    from app.db.database import SessionLocal
+#    from app.models import RFQ
+#    from app.models.rfq import RFQStatus
+#
+#    client = TestClient(app)
+#    db = SessionLocal()
+#
+#    # Create a temporary RFQ in PENDING status
+#    rfq = RFQ(rfq_number="TEST-CSV-VALIDATION", customer="Test Customer Inc.", status=RFQStatus.PENDING)
+#    db.add(rfq)
+#    db.commit()
+#    db.refresh(rfq)
+#
+#    try:
+#        # Test 1: Download should fail for unapproved RFQ (returns 403)
+#        response = client.get(f"/api/rfqs/{rfq.id}/download")
+#        print("Test 1 (PENDING status download) Status Code:", response.status_code)
+#        assert response.status_code == 403
+#        assert response.json()["detail"] == "Quotation must be approved before download."
+#        print("Test 1 passed successfully!")
+#
+#        # Test 2: Update RFQ status to APPROVED and try again
+#        rfq.status = RFQStatus.APPROVED
+#        db.commit()
+#        response = client.get(f"/api/rfqs/{rfq.id}/download")
+#        print("Test 2 (APPROVED status download) Status Code:", response.status_code)
+#        assert response.status_code == 200
+#        assert "content-disposition" in response.headers
+#        assert "TEST-CSV-VALIDATION" in response.headers["content-disposition"]
+#        print("Test 2 passed successfully!")
+#
+#    finally:
+#        # Clean up database
+#        db.delete(rfq)
+#        db.commit()
+#        db.close()
+#    ```
+

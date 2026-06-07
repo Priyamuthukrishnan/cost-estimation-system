@@ -130,6 +130,9 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-ai-highlight: var(--ai-highlight);
+  --color-ai-border: var(--ai-border);
+  --color-ocr-indicator: var(--ocr-indicator);
 }
 
 @layer base {

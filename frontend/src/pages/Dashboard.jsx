@@ -6,7 +6,7 @@ import UploadModal from "../components/UploadModal";
 // API service — replaces direct import of mockRFQs from mockData.js
 import { fetchRFQs, uploadBOMCAD } from "../services/rfqService";
 
-export default function Dashboard({ onUploadContinue }) {
+export default function Dashboard({ onUploadContinue, currentRfqId }) {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -348,23 +348,44 @@ export default function Dashboard({ onUploadContinue }) {
             setShowUploadModal(false);
             setUploadError(null);
           }}
+          error={uploadError}
           onContinue={async (files) => {
+            console.log("[DEBUG] Upload started. Files:", files);
             setUploadError(null);
-            setShowUploadModal(false);
             try {
               const formData = new FormData();
               if (files.bomFile) formData.append("bom_file", files.bomFile);
               if (files.cadFile) formData.append("cad_file", files.cadFile);
+              
               const response = await uploadBOMCAD(formData);
-              onUploadContinue(files, response);
-              const rfqId = response?.rfq?.id;
-              if (!rfqId) {
+              console.log("[DEBUG] Upload response received:", response);
+              
+              const resolvedRfqId = response?.rfq?.id || currentRfqId;
+              const bomItemsInserted = response?.bom_items_inserted ?? 0;
+              console.log("[DEBUG] Resolved rfqId:", resolvedRfqId, "bomItemsInserted:", bomItemsInserted);
+              
+              if (!resolvedRfqId) {
                 throw new Error("Upload succeeded but RFQ ID was not returned.");
               }
-              navigate(`/rfq/${rfqId}/extraction`);
+              
+              if (bomItemsInserted > 0) {
+                if (onUploadContinue) {
+                  onUploadContinue(files, response);
+                }
+                setShowUploadModal(false);
+                console.log("[DEBUG] Navigating to extraction page:", `/rfq/${resolvedRfqId}/extraction`);
+                navigate(`/rfq/${resolvedRfqId}/extraction`, { state: { warnings: response.warnings || [] } });
+              } else {
+                const warningText = response.warnings && response.warnings.length > 0
+                  ? response.warnings.join(". ")
+                  : "OCR text extracted but BOM parser could not identify item rows.";
+                setUploadError(warningText);
+                throw new Error(warningText);
+              }
             } catch (err) {
+              console.error("[DEBUG] Upload failed error:", err);
               setUploadError(err.message || "Upload failed.");
-              setShowUploadModal(true);
+              throw err; // re-throw so the modal can stop its loading spinner
             }
           }}
         />

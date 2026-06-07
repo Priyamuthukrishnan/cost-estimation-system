@@ -5,7 +5,7 @@ from typing import Any
 import pandas as pd
 
 BOM_COLUMN_ALIASES = {
-    "sku_code": ["part number", "sku", "pn", "part_no", "partno", "item no", "item number", "part no"],
+    "sku_code": ["part number", "part_number", "sku", "pn", "part_no", "partno", "item no", "item number", "part no"],
     "sku_name": ["part name", "sku name", "item", "component", "name"],
     "description": ["description", "details", "item description", "desc"],
     "quantity": ["qty", "quantity", "count"],
@@ -231,20 +231,89 @@ def _parse_grouped_lines(
     return rows
 
 
+def parse_text_with_headers(lines: list[str]) -> list[dict[str, Any]]:
+    col_map = {}
+    rows = []
+    
+    # Try to find a header line
+    header_idx = -1
+    for idx, line in enumerate(lines):
+        tokens = re.split(r"\s{2,}|\t", line)
+        if len(tokens) >= 2:
+            # Check if at least two tokens match known column aliases
+            matches = {}
+            for t_idx, token in enumerate(tokens):
+                norm = _normalize_column(token)
+                for field, aliases in BOM_COLUMN_ALIASES.items():
+                    if any(norm == _normalize_column(alias) or norm.startswith(_normalize_column(alias)) for alias in aliases):
+                        matches[field] = t_idx
+            if "sku_code" in matches and ("quantity" in matches or "description" in matches):
+                col_map = matches
+                header_idx = idx
+                break
+                
+    if col_map and header_idx != -1:
+        # Parse subsequent lines using the column map
+        for line in lines[header_idx + 1:]:
+            tokens = re.split(r"\s{2,}|\t", line)
+            if len(tokens) < 2:
+                continue
+            
+            sku_code_idx = col_map.get("sku_code")
+            qty_idx = col_map.get("quantity")
+            desc_idx = col_map.get("description") or col_map.get("sku_name")
+            price_idx = col_map.get("unit_price")
+            
+            sku_code = None
+            quantity = 1.0
+            description = None
+            unit_price = None
+            
+            if sku_code_idx is not None and sku_code_idx < len(tokens):
+                sku_code = _clean_text(tokens[sku_code_idx])
+                
+            if not sku_code:
+                continue
+                
+            if qty_idx is not None and qty_idx < len(tokens):
+                quantity = _parse_quantity(tokens[qty_idx]) or 1.0
+                
+            if desc_idx is not None and desc_idx < len(tokens):
+                description = _clean_text(tokens[desc_idx])
+                
+            if price_idx is not None and price_idx < len(tokens):
+                unit_price = _parse_quantity(tokens[price_idx])
+                
+            rows.append({
+                "sku_code": sku_code,
+                "description": description or sku_code,
+                "quantity": quantity,
+                "unit_price": unit_price
+            })
+            
+    return rows
+
+
 def parse_text(raw_text: str, lines: list[str] | None = None) -> list[dict[str, Any]]:
     """Parse raw text / line list into a list of BOM item dicts.
 
     Strategy (in order):
-    1. Grouped-lines detection  – handles column-major PDF text extraction.
-    2. Key-value parsing        – lines like "Part Number: ABC, Qty: 2".
-    3. Regex row match          – "<SKU> <description> <qty>" on one line.
-    4. Tab/space-delimited      – 3+ tokens separated by 2+ spaces or tabs.
+    1. Header-based tabular parsing
+    2. Grouped-lines detection  – handles column-major PDF text extraction.
+    3. Key-value parsing        – lines like "Part Number: ABC, Qty: 2".
+    4. Regex row match          – "<SKU> <description> <qty> <price>" or "<SKU> <description> <qty>" on one line.
+    5. Tab/space-delimited      – 3+ tokens separated by 2+ spaces or tabs.
     """
     content = raw_text or ""
     source_lines = lines if lines is not None else content.splitlines()
     cleaned: list[str] = [str(l).strip() for l in source_lines if str(l).strip()]
 
-    # ── Strategy 1: grouped-lines (column-major PDF export) ──────────────────
+    # ── Strategy 1: Header-based tabular parsing ─────────────────────────────
+    header_rows = parse_text_with_headers(cleaned)
+    if header_rows:
+        return header_rows
+
+    # ── Strategy 2: grouped-lines (column-major PDF export) ──────────────────
     header_result = _detect_header_block(cleaned)
     if header_result is not None:
         first_data_index, field_names = header_result
@@ -252,12 +321,12 @@ def parse_text(raw_text: str, lines: list[str] | None = None) -> list[dict[str, 
         if rows:
             return rows
 
-    # ── Strategies 2-4: line-by-line fallback ────────────────────────────────
+    # ── Strategies 3-5: line-by-line fallback ────────────────────────────────
     rows = []
     for line in cleaned:
         text = line
 
-        # Strategy 2: key-value
+        # Strategy 3: key-value
         candidate = _parse_kv_line(text)
         if candidate.get("sku_code"):
             candidate.setdefault("description", candidate.get("sku_name"))
@@ -265,7 +334,20 @@ def parse_text(raw_text: str, lines: list[str] | None = None) -> list[dict[str, 
             rows.append(candidate)
             continue
 
-        # Strategy 3: "<SKU> <description words> <qty>" all on one line
+        # Strategy 4a: "<SKU> <description words> <qty> <price>" all on one line
+        match_price = re.match(r"^(?P<sku>[A-Za-z0-9\-_/]+)\s+(.+?)\s+(?P<qty>\d+(?:\.\d+)?)\s+(?P<price>\d+(?:\.\d+)?)$", text)
+        if match_price:
+            rows.append(
+                {
+                    "sku_code": match_price.group("sku").strip(),
+                    "description": match_price.group(2).strip(),
+                    "quantity": float(match_price.group("qty")),
+                    "unit_price": float(match_price.group("price")),
+                }
+            )
+            continue
+
+        # Strategy 4b: "<SKU> <description words> <qty>" all on one line
         match = re.match(r"^(?P<sku>[A-Za-z0-9\-_/]+)\s+(.+?)\s+(?P<qty>\d+(?:\.\d+)?)$", text)
         if match:
             rows.append(
@@ -277,7 +359,7 @@ def parse_text(raw_text: str, lines: list[str] | None = None) -> list[dict[str, 
             )
             continue
 
-        # Strategy 4: tab / multi-space delimited
+        # Strategy 5: tab / multi-space delimited
         tokens = re.split(r"\s{2,}|\t", text)
         if len(tokens) >= 3:
             sku_code = _clean_text(tokens[0])
@@ -292,4 +374,43 @@ def parse_text(raw_text: str, lines: list[str] | None = None) -> list[dict[str, 
                 )
                 continue
 
+        # Strategy 6: Fallback parsing to catch arbitrary line formats with a SKU and quantity
+        words = [w.strip() for w in re.split(r"\s+", text) if w.strip()]
+        if len(words) >= 2:
+            qty = None
+            qty_idx = -1
+            # Search from the right for a quantity candidate
+            for i in reversed(range(len(words))):
+                parsed_qty = _parse_quantity(words[i])
+                if parsed_qty is not None and parsed_qty > 0:
+                    qty = parsed_qty
+                    qty_idx = i
+                    break
+            
+            if qty is not None:
+                # Find a SKU-like word
+                sku_candidate = None
+                sku_idx = -1
+                for i in range(len(words)):
+                    if i == qty_idx:
+                        continue
+                    word = words[i]
+                    # Strip standard trailing/leading punctuation
+                    clean_word = re.sub(r"^[^\w]+|[^\w]+$", "", word)
+                    if _SKU_PATTERN.match(clean_word) and not clean_word.lower() in {"qty", "quantity", "price", "unit", "total", "page"}:
+                        sku_candidate = clean_word
+                        sku_idx = i
+                        break
+                
+                if sku_candidate:
+                    desc_words = [words[i] for i in range(len(words)) if i != qty_idx and i != sku_idx]
+                    description = " ".join(desc_words).strip() if desc_words else sku_candidate
+                    rows.append({
+                        "sku_code": sku_candidate,
+                        "description": description,
+                        "quantity": qty,
+                    })
+                    continue
+
     return rows
+

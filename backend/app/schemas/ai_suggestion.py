@@ -26,4 +26,11 @@ class AISuggestionResponse(BaseModel):
     confidence_score: float
     reasoning: Optional[str] = None
     status: str
+    suggestion_type: Optional[str] = None
+
+    # ── Audit fields ──────────────────────────────────────────────────────────
+    original_ai_price: Optional[float] = None
+    source_url: Optional[str] = None
+    searched_at: Optional[datetime] = None
+
     created_at: datetime

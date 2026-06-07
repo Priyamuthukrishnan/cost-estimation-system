@@ -21,62 +21,14 @@ export default function ConsumableModal({ onClose, form, setForm, onSave }) {
 
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">Consumable Item</label>
-            <input
-              type="text"
-              placeholder="e.g. Cutting Oil, Lubricant, Abrasive"
-              value={form.item}
-              onChange={(e) => setForm({ ...form, item: e.target.value })}
-              className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1.5">Quantity</label>
-              <input
-                type="number"
-                min={1}
-                value={form.quantity}
-                onChange={(e) => {
-                  const qty = parseFloat(e.target.value) || 0;
-                  setForm({ ...form, quantity: qty, totalCost: qty * form.unitCost });
-                }}
-                className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1.5">Unit Cost (₹)</label>
-              <input
-                type="number"
-                min={0}
-                placeholder="0"
-                value={form.unitCost || ""}
-                onChange={(e) => {
-                  const uc = parseFloat(e.target.value) || 0;
-                  setForm({ ...form, unitCost: uc, totalCost: uc * form.quantity });
-                }}
-                className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">Total Cost (₹)</label>
+            <label className="block text-sm font-medium text-foreground mb-1.5 font-semibold">Cost (₹)</label>
             <input
               type="number"
               min={0}
+              placeholder="Enter consumable cost"
               value={form.totalCost || ""}
               onChange={(e) => setForm({ ...form, totalCost: parseFloat(e.target.value) || 0 })}
-              className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">Remarks</label>
-            <textarea
-              rows={2}
-              placeholder="Optional notes..."
-              value={form.remarks}
-              onChange={(e) => setForm({ ...form, remarks: e.target.value })}
-              className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+              className="w-full px-3 py-2.5 bg-input-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring font-mono"
             />
           </div>
         </div>

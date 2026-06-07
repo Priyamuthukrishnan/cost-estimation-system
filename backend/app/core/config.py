@@ -45,6 +45,19 @@ class Settings:
     GEMINI_API_KEY: str | None = os.getenv("GEMINI_API_KEY")
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
 
+    # ── Web Search (Serper API) ────────────────────────────────────────────────
+    # Sign up at https://serper.dev — free tier is 2 500 queries/month.
+    # Leave blank to skip real web search and fall back to Gemini-only estimation.
+    SERPER_API_KEY: str | None = os.getenv("SERPER_API_KEY")
+
+    # ── Quantity Reconciliation ──────────────────────────────────────────────
+    # Options: "ADDITIVE" (default), "BOM_ONLY", "CAD_ONLY"
+    QUANTITY_RECONCILIATION_STRATEGY: str = os.getenv("QUANTITY_RECONCILIATION_STRATEGY", "ADDITIVE")
+
+    # ── Zero Price Handling ──────────────────────────────────────────────────
+    ALLOW_ZERO_PRICES: bool = os.getenv("ALLOW_ZERO_PRICES", "false").lower() == "true"
+
+
 
 # Single shared instance used across the application
 settings = Settings()

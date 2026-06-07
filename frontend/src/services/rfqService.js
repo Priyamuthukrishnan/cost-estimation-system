@@ -141,5 +141,85 @@ export async function uploadBOMCAD(formData, rfqId = null) {
   if (rfqId) {
     formData.append("rfq_id", rfqId);
   }
-  return apiClient.post("/api/upload/bom-cad", formData);
+  return apiClient.post("/api/upload/bom-cad", formData, {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
+  });
 }
+
+
+// ── AI Price Intelligence ──────────────────────────────────────────────────────
+
+/**
+ * Manually override the unit price for a BOM item.
+ * Sets price_source=MANUAL and price_status=MANUAL_ENTERED.
+ * The original AI-suggested price is preserved in ai_suggestions for audit.
+ *
+ * @param {string} itemId    - UUID of the BOM item
+ * @param {number} unitPrice - New price value
+ * @param {string} [notes]   - Optional note about the override
+ * @returns {Promise<Object>} Updated BOM item summary
+ */
+export async function updateBOMItemPrice(itemId, unitPrice, notes = null) {
+  return apiClient.patch(`/api/bom-items/${itemId}/price`, {
+    unit_price: unitPrice,
+    ...(notes ? { notes } : {}),
+  });
+}
+
+/**
+ * Accept an AI-suggested price.
+ * Confirms the AI price on the BOM item (price_status → FOUND).
+ *
+ * @param {string} suggestionId - UUID of the AISuggestion
+ * @returns {Promise<Object>} Updated AISuggestion record
+ */
+export async function acceptAISuggestion(suggestionId) {
+  return apiClient.patch(`/api/ai-suggestions/${suggestionId}/accept`, {});
+}
+
+/**
+ * Reject an AI-suggested price.
+ * Clears the price on the BOM item (price_status → NOT_FOUND) for manual entry.
+ *
+ * @param {string} suggestionId - UUID of the AISuggestion
+ * @returns {Promise<Object>} Updated AISuggestion record
+ */
+export async function rejectAISuggestion(suggestionId) {
+  return apiClient.patch(`/api/ai-suggestions/${suggestionId}/reject`, {});
+}
+
+/**
+ * Download approved quotation summary and BOM items as a CSV file.
+ * Returns a Promise resolving to the Blob content.
+ *
+ * @param {string} rfqId - UUID of the RFQ
+ * @returns {Promise<Blob>} CSV file content as a Blob
+ */
+export async function downloadQuotation(rfqId) {
+  return apiClient.get(`/api/rfqs/${rfqId}/download`, { responseType: "blob" });
+}
+
+/**
+ * Trigger AI price search for a single BOM item.
+ * POST /api/bom-items/{itemId}/search-price
+ *
+ * @param {string} itemId - UUID of the BOM item
+ * @returns {Promise<Object>} { bom_item, suggestion }
+ */
+export async function searchBOMItemPrice(itemId) {
+  return apiClient.post(`/api/bom-items/${itemId}/search-price`, {});
+}
+
+/**
+ * Trigger bulk AI search for missing prices in an RFQ.
+ * POST /api/rfqs/{rfqId}/search-missing-prices
+ *
+ * @param {string} rfqId - UUID of the parent RFQ
+ * @returns {Promise<Object>} { rfq_id, processed_count, resolved_count, created_suggestions_count, updated_items }
+ */
+export async function searchMissingPrices(rfqId) {
+  return apiClient.post(`/api/rfqs/${rfqId}/search-missing-prices`, {});
+}
+
